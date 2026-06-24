@@ -16,6 +16,7 @@ import {
   adjacentDay,
 } from "@/lib/mealPlan";
 import RecipePickerModal from "@/components/RecipePickerModal";
+import { track } from "@/lib/analytics";
 
 export default function PlannerPage() {
   // Start from an empty plan so server and first client render match, then
@@ -183,6 +184,7 @@ export default function PlannerPage() {
           day={pickerDay}
           onPick={(recipeId) => {
             setPlan((p) => addRecipe(p, pickerDay, recipeId));
+            track("plan_updated", { day: pickerDay });
             setPickerDay(null);
           }}
           onClose={() => setPickerDay(null)}

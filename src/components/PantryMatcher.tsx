@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { Recipe } from "@/lib/recipes";
 import {
@@ -10,6 +10,7 @@ import {
   normalizeIngredient,
   type RecipeMatch,
 } from "@/lib/matching";
+import { track } from "@/lib/analytics";
 
 export default function PantryMatcher({ recipes }: { recipes: Recipe[] }) {
   const [pantry, setPantry] = useState<string[]>([]);
@@ -26,6 +27,15 @@ export default function PantryMatcher({ recipes }: { recipes: Recipe[] }) {
     [pantry],
   );
 
+  // Funnel step 1→2: fire once the first match surfaces for this pantry.
+  const matchesSeen = useRef(false);
+  useEffect(() => {
+    if (matches.length > 0 && !matchesSeen.current) {
+      matchesSeen.current = true;
+      track("matches_viewed", { count: matches.length });
+    }
+  }, [matches.length]);
+
   function addIngredient(raw: string) {
     const value = raw.trim();
     if (!value) return;
@@ -34,7 +44,11 @@ export default function PantryMatcher({ recipes }: { recipes: Recipe[] }) {
       setDraft("");
       return;
     }
-    setPantry((prev) => [...prev, value]);
+    setPantry((prev) => {
+      const next = [...prev, value];
+      track("fridge_submitted", { ingredients: next.length });
+      return next;
+    });
     setDraft("");
   }
 

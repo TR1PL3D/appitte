@@ -10,6 +10,8 @@ import {
   toPlainText,
   type ShoppingListEntry,
 } from "@/lib/shoppingList";
+import { useRef } from "react";
+import { track } from "@/lib/analytics";
 
 const HAVE_STORAGE_KEY = "appitte.shoppingHave.v1";
 
@@ -67,6 +69,18 @@ export default function ShoppingListPage() {
     () => Object.values(plan).reduce((sum, ids) => sum + ids.length, 0),
     [plan],
   );
+
+  // Funnel step 3: a non-empty list was generated from the week's plan.
+  const listTracked = useRef(false);
+  useEffect(() => {
+    if (hydrated && fullList.length > 0 && !listTracked.current) {
+      listTracked.current = true;
+      track("shopping_list_generated", {
+        items: fullList.length,
+        meals: totalMeals,
+      });
+    }
+  }, [hydrated, fullList.length, totalMeals]);
 
   function toggleHave(key: string) {
     setHave((prev) => {
