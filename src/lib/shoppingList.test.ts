@@ -40,6 +40,16 @@ const RECIPES = [
       { name: "olive  oil", quantity: 2, unit: "tbsp" },
     ],
   },
+  {
+    id: "roast",
+    title: "Big Roast",
+    ingredients: [{ name: "potato", quantity: 800, unit: "g" }],
+  },
+  {
+    id: "mash",
+    title: "Mash",
+    ingredients: [{ name: "potato", quantity: 1, unit: "kg" }],
+  },
 ] as never[];
 
 function planWith(...idsPerDay: string[][]) {
@@ -122,6 +132,34 @@ test("a recipe planned twice counts as two meals and doubles quantities", () => 
   const garlic = list.find((e) => e.key === "garlic")!;
   assert.equal(garlic.mealCount, 2);
   assert.deepEqual(garlic.amounts, [{ quantity: 4, unit: "clove" }]);
+});
+
+test("merges compatible units (g + kg) across meals into one amount", () => {
+  // potato: 800 g (roast) + 1 kg (mash) = 1800 g -> 1.8 kg.
+  const list = buildShoppingList(planWith(["roast", "mash"]), RECIPES);
+  const potato = list.find((e) => e.key === "potato");
+  assert.deepEqual(potato.amounts, [{ quantity: 1.8, unit: "kg" }]);
+  assert.equal(formatQuantity(potato.amounts), "1.8 kg");
+});
+
+test("subtracts a quantified 'have', leaving only the shortfall", () => {
+  // Need 1.8 kg potato, already have 500 g -> buy 1.3 kg.
+  const list = buildShoppingList(planWith(["roast", "mash"]), RECIPES, [
+    { name: "potato", quantity: 500, unit: "g" },
+  ]);
+  const potato = list.find((e) => e.key === "potato");
+  assert.deepEqual(potato.amounts, [{ quantity: 1.3, unit: "kg" }]);
+});
+
+test("drops an ingredient fully covered by a quantified 'have'", () => {
+  // Need 800 g potato, have 1 kg -> nothing to buy.
+  const list = buildShoppingList(planWith(["roast"]), RECIPES, [
+    { name: "potato", quantity: 1, unit: "kg" },
+  ]);
+  assert.equal(
+    list.find((e) => e.key === "potato"),
+    undefined,
+  );
 });
 
 test("subtracts ingredients the user already has (case-insensitive)", () => {

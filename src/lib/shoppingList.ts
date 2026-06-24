@@ -7,14 +7,20 @@
 //
 // Quantities: the structured recipe model (src/lib/recipes) stores each
 // ingredient as { name, quantity, unit }. We aggregate by canonical name and,
-// within a name, sum amounts per unit (you can add 400 g + 200 g, but not
-// "g" + "clove"), so the list reads "Garlic — 9 clove (3 meals)". Quantity-less
-// ingredients ("to taste") still de-duplicate; they just carry no amount.
+// within a name, sum amounts — merging anything that shares a physical
+// dimension (400 g + 1 kg -> "1.4 kg", 250 ml + 1 l -> "1.25 l") via
+// `mergeAmounts`, while cooking/count units (cup, tbsp, clove, can…) sum per
+// distinct unit. Quantity-less ingredients ("to taste") still de-duplicate;
+// they just carry no amount.
+//
+// "Have" items can be plain names (drop the whole ingredient) or carry a
+// quantity (subtract it — you only need to buy the shortfall).
 //
 // Type-only imports keep this module free of runtime `@/` resolution so it can
 // be unit-tested directly with `node --test`.
 import type { Recipe } from "@/lib/recipes";
 import type { MealPlan } from "@/lib/mealPlan";
+import { type Amount, mergeAmounts, subtractAmounts } from "./units.ts";
 
 export type ShoppingListEntry = {
   /** De-duplication key: lowercased, whitespace-collapsed ingredient name. */
@@ -22,11 +28,11 @@ export type ShoppingListEntry = {
   /** Display name (Title Cased) for the UI and exports. */
   name: string;
   /**
-   * Summed amounts, one per distinct unit (e.g. `[{ quantity: 9, unit: "clove" }]`).
-   * Empty when every occurrence was quantity-less. Use {@link formatQuantity}
-   * to render.
+   * Summed amounts after unit merging, e.g. `[{ quantity: 9, unit: "clove" }]`
+   * or `[{ quantity: 1.4, unit: "kg" }]`. Empty when every occurrence was
+   * quantity-less. Use {@link formatQuantity} to render.
    */
-  amounts: { quantity: number; unit: string | null }[];
+  amounts: Amount[];
   /** Number of planned meals that call for this ingredient. */
   mealCount: number;
   /** Distinct recipe titles that need this ingredient, in first-seen order. */
@@ -59,26 +65,53 @@ export function formatQuantity(amounts: ShoppingListEntry["amounts"]): string {
 }
 
 /**
+ * An ingredient the user already has. A bare string (or an object without a
+ * quantity) drops the whole ingredient from the list. An object with a quantity
+ * subtracts that amount, so the list shows only the shortfall you must buy.
+ */
+export type HaveItem =
+  | string
+  | { name: string; quantity?: number | null; unit?: string | null };
+
+/**
  * Build the aggregated shopping list for a week's plan.
  *
  * @param plan   The weekly meal plan (day -> recipe ids).
  * @param recipes The recipe pool used to resolve ids (e.g. getAllRecipes()).
- * @param have   Ingredient names the user already has; matched case-insensitively
- *               and excluded from the result.
+ * @param have   Ingredients the user already has; names are matched
+ *               case-insensitively. Bare names (or quantity-less items) are
+ *               dropped entirely; quantified items are subtracted from the
+ *               summed total and only the shortfall remains.
  */
 export function buildShoppingList(
   plan: MealPlan,
   recipes: Recipe[],
-  have: Iterable<string> = [],
+  have: Iterable<HaveItem> = [],
 ): ShoppingListEntry[] {
   const byId = new Map(recipes.map((r) => [r.id, r]));
-  const haveKeys = new Set(
-    Array.from(have, (h) => normalizeIngredient(h)).filter(Boolean),
-  );
 
-  // Per ingredient: the entry plus a unit -> summed quantity accumulator. We
-  // keep the accumulator separate so we can emit `amounts` in a stable order.
-  type Acc = { entry: ShoppingListEntry; byUnit: Map<string | null, number> };
+  // Partition "have" into whole-item drops and per-ingredient subtractions.
+  const dropKeys = new Set<string>();
+  const subtractKeys = new Map<string, Amount[]>();
+  for (const item of have) {
+    if (typeof item === "string") {
+      const key = normalizeIngredient(item);
+      if (key) dropKeys.add(key);
+      continue;
+    }
+    const key = normalizeIngredient(item.name);
+    if (!key) continue;
+    if (typeof item.quantity === "number") {
+      const list = subtractKeys.get(key) ?? [];
+      list.push({ quantity: item.quantity, unit: item.unit ?? null });
+      subtractKeys.set(key, list);
+    } else {
+      dropKeys.add(key);
+    }
+  }
+
+  // Per ingredient: the entry plus the raw amounts seen, merged at the end.
+  type Acc = { entry: ShoppingListEntry; raw: Amount[] };
   const accs = new Map<string, Acc>();
 
   // Each recipe-id occurrence in the plan is one planned meal.
@@ -88,7 +121,7 @@ export function buildShoppingList(
       if (!recipe) continue; // unknown/removed recipe id — skip defensively
       for (const ing of recipe.ingredients) {
         const key = normalizeIngredient(ing.name);
-        if (!key || haveKeys.has(key)) continue;
+        if (!key || dropKeys.has(key)) continue;
         let acc = accs.get(key);
         if (!acc) {
           acc = {
@@ -99,7 +132,7 @@ export function buildShoppingList(
               mealCount: 0,
               recipes: [],
             },
-            byUnit: new Map(),
+            raw: [],
           };
           accs.set(key, acc);
         }
@@ -108,23 +141,28 @@ export function buildShoppingList(
           acc.entry.recipes.push(recipe.title);
         // Only quantified ingredients contribute to the summed amounts.
         if (typeof ing.quantity === "number") {
-          const unit = ing.unit ?? null;
-          acc.byUnit.set(unit, (acc.byUnit.get(unit) ?? 0) + ing.quantity);
+          acc.raw.push({ quantity: ing.quantity, unit: ing.unit ?? null });
         }
       }
     }
   }
 
-  for (const { entry, byUnit } of accs.values()) {
-    entry.amounts = [...byUnit.entries()]
-      .map(([unit, quantity]) => ({ quantity, unit }))
-      // Unit-less amounts last; otherwise alphabetical by unit for stable output.
-      .sort((a, b) => (a.unit ?? "￿").localeCompare(b.unit ?? "￿"));
+  const out: ShoppingListEntry[] = [];
+  for (const { entry, raw } of accs.values()) {
+    const merged = mergeAmounts(raw);
+    const sub = subtractKeys.get(entry.key);
+    if (sub) {
+      const remaining = subtractAmounts(merged, sub);
+      // Had quantified needs but the user has enough — fully covered, drop it.
+      if (merged.length > 0 && remaining.length === 0) continue;
+      entry.amounts = remaining;
+    } else {
+      entry.amounts = merged;
+    }
+    out.push(entry);
   }
 
-  return Array.from(accs.values(), (a) => a.entry).sort((a, b) =>
-    a.name.localeCompare(b.name),
-  );
+  return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /**
