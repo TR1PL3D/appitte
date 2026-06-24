@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import FavoriteButton from "@/components/FavoriteButton";
 import { RECIPES } from "@/data/recipes";
 
 export function generateStaticParams() {
@@ -33,17 +34,28 @@ export default async function RecipeDetailPage({
 
   return (
     <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-10 font-sans">
-      <Link
-        href="/"
-        className="text-sm font-medium text-emerald-700 hover:text-emerald-800 dark:text-emerald-400"
-      >
-        ← Back to matches
-      </Link>
+      <div className="flex items-center justify-between gap-4">
+        <Link
+          href="/"
+          className="text-sm font-medium text-emerald-700 hover:text-emerald-800 dark:text-emerald-400"
+        >
+          ← Back to matches
+        </Link>
+        <Link
+          href="/favorites"
+          className="text-sm font-medium text-emerald-700 hover:text-emerald-800 dark:text-emerald-400"
+        >
+          ♥ Favorites
+        </Link>
+      </div>
 
       <header className="mt-6">
-        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-          {recipe.title}
-        </h1>
+        <div className="flex items-start justify-between gap-4">
+          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+            {recipe.title}
+          </h1>
+          <FavoriteButton recipeId={recipe.id} className="mt-1 shrink-0" />
+        </div>
         <p className="mt-2 text-black/60 dark:text-white/60">
           {recipe.description}
         </p>
