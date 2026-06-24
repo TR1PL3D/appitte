@@ -6,24 +6,40 @@ import { test } from "node:test";
 
 import {
   buildShoppingList,
+  formatQuantity,
   normalizeIngredient,
   toDisplayName,
   toPlainText,
 } from "./shoppingList.ts";
 
-// Minimal recipe shapes — only the fields buildShoppingList reads.
+// Structured recipe shapes — only the fields buildShoppingList reads.
 const RECIPES = [
   {
     id: "pasta",
     title: "Garlic Pasta",
-    ingredients: ["pasta", "garlic", "olive oil"],
+    ingredients: [
+      { name: "pasta", quantity: 200, unit: "g" },
+      { name: "garlic", quantity: 2, unit: "clove" },
+      { name: "olive oil", quantity: 1, unit: "tbsp" },
+    ],
   },
   {
     id: "stirfry",
     title: "Veg Stir-Fry",
-    ingredients: ["garlic", "broccoli", "Soy Sauce"],
+    ingredients: [
+      { name: "garlic", quantity: 3, unit: "clove" },
+      { name: "broccoli", quantity: 1, unit: "head" },
+      { name: "Soy Sauce", quantity: 2, unit: "tbsp" },
+    ],
   },
-  { id: "salad", title: "Greek Salad", ingredients: ["tomato", "olive  oil"] },
+  {
+    id: "salad",
+    title: "Greek Salad",
+    ingredients: [
+      { name: "tomato", quantity: 2, unit: null },
+      { name: "olive  oil", quantity: 2, unit: "tbsp" },
+    ],
+  },
 ] as never[];
 
 function planWith(...idsPerDay: string[][]) {
@@ -51,6 +67,19 @@ test("toDisplayName title-cases", () => {
   assert.equal(toDisplayName("garlic"), "Garlic");
 });
 
+test("formatQuantity renders summed amounts, joining distinct units", () => {
+  assert.equal(formatQuantity([{ quantity: 9, unit: "clove" }]), "9 clove");
+  assert.equal(
+    formatQuantity([
+      { quantity: 400, unit: "g" },
+      { quantity: 2, unit: "can" },
+    ]),
+    "400 g + 2 can",
+  );
+  assert.equal(formatQuantity([{ quantity: 3, unit: null }]), "3");
+  assert.equal(formatQuantity([]), "");
+});
+
 test("aggregates and de-duplicates ingredients across the week", () => {
   const list = buildShoppingList(planWith(["pasta"], ["stirfry"]), RECIPES);
   const names = list.map((e) => e.name);
@@ -64,6 +93,14 @@ test("aggregates and de-duplicates ingredients across the week", () => {
   ]);
 });
 
+test("sums quantities for the same ingredient across meals", () => {
+  // garlic: 2 cloves (pasta) + 3 cloves (stirfry) = 5 cloves.
+  const list = buildShoppingList(planWith(["pasta", "stirfry"]), RECIPES);
+  const garlic = list.find((e) => e.key === "garlic")!;
+  assert.deepEqual(garlic.amounts, [{ quantity: 5, unit: "clove" }]);
+  assert.equal(formatQuantity(garlic.amounts), "5 clove");
+});
+
 test("counts how many meals need each ingredient and which recipes", () => {
   const list = buildShoppingList(planWith(["pasta", "stirfry"]), RECIPES);
   const garlic = list.find((e) => e.key === "garlic")!;
@@ -72,16 +109,19 @@ test("counts how many meals need each ingredient and which recipes", () => {
 });
 
 test("treats different spacings/casing as the same ingredient", () => {
-  // "olive oil" (pasta) and "olive  oil" (salad) collapse to one entry.
+  // "olive oil" (pasta) and "olive  oil" (salad) collapse to one entry, summed.
   const list = buildShoppingList(planWith(["pasta", "salad"]), RECIPES);
   const oil = list.filter((e) => e.key === "olive oil");
   assert.equal(oil.length, 1);
   assert.equal(oil[0].mealCount, 2);
+  assert.deepEqual(oil[0].amounts, [{ quantity: 3, unit: "tbsp" }]);
 });
 
-test("a recipe planned twice counts as two meals", () => {
+test("a recipe planned twice counts as two meals and doubles quantities", () => {
   const list = buildShoppingList(planWith(["pasta", "pasta"]), RECIPES);
-  assert.equal(list.find((e) => e.key === "garlic")!.mealCount, 2);
+  const garlic = list.find((e) => e.key === "garlic")!;
+  assert.equal(garlic.mealCount, 2);
+  assert.deepEqual(garlic.amounts, [{ quantity: 4, unit: "clove" }]);
 });
 
 test("subtracts ingredients the user already has (case-insensitive)", () => {
@@ -106,9 +146,9 @@ test("skips unknown recipe ids defensively", () => {
   );
 });
 
-test("plain-text export is one item per line", () => {
+test("plain-text export is one item per line with summed quantities", () => {
   const list = buildShoppingList(planWith(["salad"]), RECIPES);
-  assert.equal(toPlainText(list), "- Olive Oil\n- Tomato");
+  assert.equal(toPlainText(list), "- Olive Oil (2 tbsp)\n- Tomato (2)");
 });
 
 test("empty plan yields empty list and empty export", () => {

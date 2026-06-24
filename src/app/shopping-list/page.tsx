@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { RECIPES } from "@/data/recipes";
+import { getAllRecipes } from "@/lib/recipes";
 import { emptyPlan, loadPlan, type MealPlan } from "@/lib/mealPlan";
 import {
   buildShoppingList,
+  formatQuantity,
   toPlainText,
   type ShoppingListEntry,
 } from "@/lib/shoppingList";
@@ -53,7 +54,10 @@ export default function ShoppingListPage() {
 
   // Full list of everything the week needs (ignoring "have"), so we can show
   // checked-off items struck through rather than hiding them entirely.
-  const fullList = useMemo(() => buildShoppingList(plan, RECIPES), [plan]);
+  const fullList = useMemo(
+    () => buildShoppingList(plan, getAllRecipes()),
+    [plan],
+  );
   const toBuy = useMemo<ShoppingListEntry[]>(
     () => fullList.filter((e) => !have.has(e.key)),
     [fullList, have],
@@ -167,6 +171,7 @@ export default function ShoppingListPage() {
             <ul className="divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-950">
               {fullList.map((entry) => {
                 const checked = have.has(entry.key);
+                const qty = formatQuantity(entry.amounts);
                 return (
                   <li
                     key={entry.key}
@@ -187,6 +192,11 @@ export default function ShoppingListPage() {
                       }
                     >
                       {entry.name}
+                      {qty && (
+                        <span className="ml-2 text-sm text-zinc-500 dark:text-zinc-400">
+                          {qty}
+                        </span>
+                      )}
                     </span>
                     {entry.mealCount > 1 && !checked && (
                       <span

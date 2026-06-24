@@ -2,10 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import FavoriteButton from "@/components/FavoriteButton";
-import { RECIPES } from "@/data/recipes";
+import { getAllRecipes, getRecipeById } from "@/lib/recipes";
 
 export function generateStaticParams() {
-  return RECIPES.map((recipe) => ({ id: recipe.id }));
+  return getAllRecipes().map((recipe) => ({ id: recipe.id }));
 }
 
 export async function generateMetadata({
@@ -14,7 +14,7 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const recipe = RECIPES.find((r) => r.id === id);
+  const recipe = getRecipeById(id);
   return {
     title: recipe ? `${recipe.title} — Appitte` : "Recipe — Appitte",
     description: recipe?.description,
@@ -27,10 +27,10 @@ export default async function RecipeDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const recipe = RECIPES.find((r) => r.id === id);
+  const recipe = getRecipeById(id);
   if (!recipe) notFound();
 
-  const totalMinutes = recipe.prepMinutes + recipe.cookMinutes;
+  const totalMinutes = recipe.prepTimeMinutes + recipe.cookTimeMinutes;
 
   return (
     <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-10 font-sans">
@@ -64,7 +64,8 @@ export default async function RecipeDetailPage({
             <strong className="text-black/80 dark:text-white/80">
               {totalMinutes} min
             </strong>{" "}
-            total ({recipe.prepMinutes} prep · {recipe.cookMinutes} cook)
+            total ({recipe.prepTimeMinutes} prep · {recipe.cookTimeMinutes}{" "}
+            cook)
           </span>
           <span>
             Serves{" "}
@@ -90,16 +91,16 @@ export default async function RecipeDetailPage({
       <section className="mt-8">
         <h2 className="text-lg font-semibold">Ingredients</h2>
         <ul className="mt-3 flex flex-col gap-2">
-          {recipe.ingredients.map((ingredient) => (
+          {recipe.ingredients.map((ingredient, i) => (
             <li
-              key={ingredient}
+              key={`${ingredient.name}-${i}`}
               className="flex items-center gap-3 text-black/80 dark:text-white/80"
             >
               <span
                 aria-hidden
                 className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500"
               />
-              {ingredient}
+              {ingredient.display ?? ingredient.name}
             </li>
           ))}
         </ul>

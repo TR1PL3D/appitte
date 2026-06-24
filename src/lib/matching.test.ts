@@ -6,18 +6,24 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Recipe } from "../data/recipes.ts";
+import type { Recipe } from "./recipes.ts";
 import { matchRecipes, normalizeIngredient, scoreRecipe } from "./matching.ts";
 
+// Build a recipe from canonical ingredient names; quantity/unit are irrelevant
+// to matching, so they default to null here.
 function recipe(id: string, title: string, ingredients: string[]): Recipe {
   return {
     id,
     title,
     description: "",
-    ingredients,
+    ingredients: ingredients.map((name) => ({
+      name,
+      quantity: null,
+      unit: null,
+    })),
     steps: [],
-    prepMinutes: 0,
-    cookMinutes: 0,
+    prepTimeMinutes: 0,
+    cookTimeMinutes: 0,
     servings: 1,
     tags: [],
   };

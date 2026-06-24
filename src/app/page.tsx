@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import PantryMatcher from "@/components/PantryMatcher";
-import { RECIPES } from "@/data/recipes";
+import { getAllRecipes } from "@/lib/recipes";
 
 export default function Home() {
   return (
@@ -23,7 +23,7 @@ export default function Home() {
           </Link>
         </div>
       </nav>
-      <PantryMatcher recipes={RECIPES} />
+      <PantryMatcher recipes={getAllRecipes()} />
     </main>
   );
 }

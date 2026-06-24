@@ -7,15 +7,15 @@
 
 // Type-only import: erased at compile/run time, so this module has no runtime
 // dependency on the data layer. Callers pass the recipe list in explicitly
-// (the UI imports RECIPES from @/data/recipes and hands it over). Keeping the
+// (the UI imports recipes from @/lib/recipes and hands them over). Keeping the
 // matcher data-free is what lets it be unit-tested with `node --test`.
-import type { Recipe } from "@/data/recipes";
+import type { Recipe } from "@/lib/recipes";
 
 export type RecipeMatch = {
   recipe: Recipe;
-  /** Recipe ingredients the user already has (original recipe spelling). */
+  /** Canonical names of recipe ingredients the user already has. */
   have: string[];
-  /** Recipe ingredients the user is missing (original recipe spelling). */
+  /** Canonical names of recipe ingredients the user is missing. */
   missing: string[];
   /** Number of the recipe's ingredients the user has. */
   haveCount: number;
@@ -56,10 +56,10 @@ export function scoreRecipe(recipe: Recipe, pantry: Set<string>): RecipeMatch {
   const have: string[] = [];
   const missing: string[] = [];
   for (const ingredient of recipe.ingredients) {
-    if (pantry.has(normalizeIngredient(ingredient))) {
-      have.push(ingredient);
+    if (pantry.has(normalizeIngredient(ingredient.name))) {
+      have.push(ingredient.name);
     } else {
-      missing.push(ingredient);
+      missing.push(ingredient.name);
     }
   }
   const totalCount = recipe.ingredients.length;
@@ -106,7 +106,7 @@ export function matchRecipes(
 }
 
 /**
- * The set of distinct ingredients across all seed recipes, normalized-unique
+ * The set of distinct ingredient names across all recipes, normalized-unique
  * but returned in their nicest original spelling, sorted alphabetically.
  * Powers ingredient autocomplete/suggestions in the UI.
  */
@@ -114,8 +114,8 @@ export function allIngredients(recipes: Recipe[]): string[] {
   const byNormalized = new Map<string, string>();
   for (const recipe of recipes) {
     for (const ingredient of recipe.ingredients) {
-      const key = normalizeIngredient(ingredient);
-      if (!byNormalized.has(key)) byNormalized.set(key, ingredient);
+      const key = normalizeIngredient(ingredient.name);
+      if (!byNormalized.has(key)) byNormalized.set(key, ingredient.name);
     }
   }
   return [...byNormalized.values()].sort((a, b) => a.localeCompare(b));

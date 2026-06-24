@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
-import type { Recipe } from "@/data/recipes";
+import type { Recipe } from "@/lib/recipes";
 import {
   allIngredients,
   matchRecipes,
@@ -206,7 +206,7 @@ function RecipeMatchCard({ match }: { match: RecipeMatch }) {
         </p>
 
         <p className="mt-2 text-xs text-black/40 dark:text-white/40">
-          {recipe.prepMinutes + recipe.cookMinutes} min · serves{" "}
+          {recipe.prepTimeMinutes + recipe.cookTimeMinutes} min · serves{" "}
           {recipe.servings} · {recipe.tags.join(", ")}
         </p>
       </Link>

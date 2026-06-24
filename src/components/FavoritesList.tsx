@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { RECIPES, type Recipe } from "@/data/recipes";
+import { getAllRecipes, type Recipe } from "@/lib/recipes";
 import { FAVORITES_CHANGED_EVENT, readFavorites } from "@/lib/favorites";
 import FavoriteButton from "@/components/FavoriteButton";
 
@@ -33,7 +33,9 @@ export default function FavoritesList() {
     );
   }
 
-  const recipeById = new Map<string, Recipe>(RECIPES.map((r) => [r.id, r]));
+  const recipeById = new Map<string, Recipe>(
+    getAllRecipes().map((r) => [r.id, r]),
+  );
   const recipes = ids
     .map((id) => recipeById.get(id))
     .filter((r): r is Recipe => r !== undefined);
@@ -70,7 +72,7 @@ export default function FavoritesList() {
                 {recipe.description}
               </p>
               <p className="mt-2 text-xs text-black/40 dark:text-white/40">
-                {recipe.prepMinutes + recipe.cookMinutes} min · serves{" "}
+                {recipe.prepTimeMinutes + recipe.cookTimeMinutes} min · serves{" "}
                 {recipe.servings} · {recipe.tags.join(", ")}
               </p>
             </Link>
